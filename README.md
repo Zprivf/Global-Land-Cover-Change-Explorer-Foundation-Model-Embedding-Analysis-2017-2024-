@@ -1,5 +1,7 @@
 # Global Land Cover Change Explorer — AlphaEarth Foundations Semantic Embedding Analysis (2017–2025)
 
+**Live App:** [Launch the Interactive Google Earth Engine Explorer](https://ee-fitsumeteshome.projects.earthengine.app/view/alphaearth-foundation-model-embedding--box-explorer)
+
 An interactive geospatial analysis toolkit and Google Earth Engine application for tracking annual land cover dynamics (**2017–2025**) **anywhere on Earth** using Google DeepMind's **AlphaEarth Foundations** semantic embeddings (`GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL`).
 
 The app opens on the **Lake Chad basin** as a built-in example, and lets you pan anywhere globally, draw your own bounding box, and click any known land-cover feature to map semantically similar pixels and quantify temporal differences from **2017 to 2025**.
@@ -73,13 +75,19 @@ global-land-cover-change-explorer/
 
 ## Quick Start
 
-### 1. Google Earth Engine (JavaScript Code Editor / GEE App — Works Globally)
+### 1. Google Earth Engine (Live GEE App or Code Editor — Works Globally)
 
+**Option A — Launch Directly in Browser:**
+Open the [AlphaEarth Foundation Model Embedding Box Explorer](https://ee-fitsumeteshome.projects.earthengine.app/view/alphaearth-foundation-model-embedding--box-explorer) (no Earth Engine setup required).
+
+**Option B — Run in the GEE Code Editor:**
 1. Open the [Google Earth Engine Code Editor](https://code.earthengine.google.com/).
 2. Copy the contents of [`gee/global_lulc_explorer.js`](gee/global_lulc_explorer.js) into the editor and click **Run** (starts on the Lake Chad example).
-3. Use the **Left Year** and **Right Year** dropdowns with the horizontal wipe slider to compare annual embedding composites (`A01`, `A16`, `A63`) anywhere on the globe.
-4. Click **Draw Box**, then click and drag a rectangle over any region in the world to set your custom analysis area (or click **Reset Box** to return to the Lake Chad example).
-5. Click anywhere on the left map to pick a reference land-cover point and update the **POI Consistency (vs 2017 Ref)** and **Land Cover Area (Similarity > 0.9)** charts.
+
+**Using the App:**
+1. Use the **Left Year** and **Right Year** dropdowns with the horizontal wipe slider to compare annual embedding composites (`A01`, `A16`, `A63`) anywhere on the globe.
+2. Click **Draw Box**, then click and drag a rectangle over any region in the world to set your custom analysis area (or click **Reset Box** to return to the Lake Chad example).
+3. Click anywhere on the left map to pick a reference land-cover point and update the **POI Consistency (vs 2017 Ref)** and **Land Cover Area (Similarity > 0.9)** charts.
 
 ---
 
