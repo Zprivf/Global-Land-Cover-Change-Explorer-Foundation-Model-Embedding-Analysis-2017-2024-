@@ -41,7 +41,7 @@ var visParams = { min: -0.3, max: 0.3, bands: ['A01', 'A16', 'A63'] };
 
 // Define constants and active state.
 var startYear = 2017;
-var endYear = 2024;
+var endYear = 2025;
 var defaultWaterPoint = ee.Geometry.Point(14.15, 13.52);
 var currentGeometry = defaultGeometry;
 var currentPoint = defaultWaterPoint;
@@ -277,7 +277,7 @@ leftMap.onClick(function (coords) {
 });
 
 // --- Year Selectors for Embeddings ---
-var years = ['2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024'];
+var years = ['2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025'];
 
 var updateMapLayer = function (map, year) {
   var img = dataset.filterDate(year + '-01-01', (parseInt(year, 10) + 1) + '-01-01')
@@ -294,7 +294,7 @@ var leftSelect = ui.Select({
 
 var rightSelect = ui.Select({
   items: years,
-  value: '2024',
+  value: '2025',
   onChange: function (year) { updateMapLayer(rightMap, year); }
 });
 
@@ -303,7 +303,7 @@ rightMap.add(ui.Panel([ui.Label('Right Year:'), rightSelect], ui.Panel.Layout.fl
 
 // Initialize Map layers and initial Lake Chad analysis.
 updateMapLayer(leftMap, '2017');
-updateMapLayer(rightMap, '2024');
+updateMapLayer(rightMap, '2025');
 updateBoxLayer(currentGeometry);
 runAnalysis(currentPoint);
 

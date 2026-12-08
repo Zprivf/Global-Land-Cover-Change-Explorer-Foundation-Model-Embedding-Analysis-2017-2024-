@@ -27,7 +27,7 @@ from global_lulc_analysis import (
     run_temporal_analysis,
 )
 
-YEARS = list(range(2017, 2025))
+YEARS = list(range(2017, 2026))
 DEFAULT_CENTER = (13.42, 14.15)
 DEFAULT_POINT = (13.52, 14.15)  # (lat, lon)
 

@@ -1,7 +1,8 @@
 """Multi-Scale Global Land Cover Embedding Analysis (Python / Earth Engine API).
 
 Reproduces the Google Earth Engine multi-scale temporal land-cover similarity
-and area analysis (2017-2024) using ``GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL``.
+and area analysis (2017-2025) using Google DeepMind's AlphaEarth Foundations
+annual semantic embeddings (``GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL``).
 Supports multiple spatial boundary levels (Manual / Local Study Box, Country,
 State/Province, or HydroSHEDS Level-4 Basin), exports results to CSV, and
 generates publication-ready figures.
@@ -126,7 +127,7 @@ def run_temporal_analysis(
     lat: float,
     region_level: str = "Manual Drawing",
     start_year: int = 2017,
-    end_year: int = 2024,
+    end_year: int = 2025,
     similarity_threshold: float = 0.9,
     point_scale_m: int = 10,
     area_scale_m: int = 100,
@@ -346,7 +347,7 @@ def parse_args() -> argparse.Namespace:
         help="Spatial boundary level for area aggregation",
     )
     parser.add_argument("--start-year", type=int, default=2017, help="Reference start year")
-    parser.add_argument("--end-year", type=int, default=2024, help="Final analysis year")
+    parser.add_argument("--end-year", type=int, default=2025, help="Final analysis year")
     parser.add_argument(
         "--threshold",
         type=float,
