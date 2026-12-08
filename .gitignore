@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Outputs & local scratch
+outputs/
+figures/*.png
+*.csv
+*.tif
+*.geojson
+.Rhistory
+
+# Earth Engine / GCP credentials
+.config/
+*credentials*.json
+*service-account*.json
+
+# Editors & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,116 @@
+# Global Land Cover Change Explorer — Foundation Model Embedding Analysis (2017–2024)
+
+An interactive geospatial analysis toolkit and Google Earth Engine application for tracking annual land cover dynamics (**2017–2024**) **anywhere on Earth** using Google's global **Satellite Embedding V1** foundation model dataset (`GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL`).
+
+The app opens on the **Lake Chad basin** as a built-in example, and lets you pan anywhere globally, draw your own bounding box, and click any land-cover feature to quantify how similar areas expand or shrink over time.
+
+---
+
+## Example Case Study: Lake Chad Basin
+
+![Lake Chad Land Cover Explorer](figures/lake_chad_explorer_app.jpg)
+
+*Example output over Lake Chad: interactive split-panel comparison (2017 vs. 2024) rendered with embedding bands `A01`, `A16`, `A63`, alongside point-level cosine similarity and within-box matching area (km²) time series.*
+
+---
+
+## Overview
+
+Traditional supervised land-cover classification requires labeled training samples for every class, region, and year. Because `GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL` provides global 64-dimensional unit-length annual embeddings at 10 m resolution, this workflow works **anywhere in the world** with zero training labels:
+
+1. **Interactive Region Selection (Global)**:
+   - **GEE App (`gee/global_lulc_explorer.js`)**: Pan or zoom anywhere on Earth and click **Draw Box** to draw a custom bounding box (or use the default **Lake Chad** example box via **Reset Box**).
+   - **Python CLI & Streamlit (`python/`)**: Query any global `--lon` / `--lat` coordinate and aggregate within the default/local study box (`Manual Drawing`: Lake Chad example box inside Lake Chad, or an automatic ~100 km × 100 km box around any global coordinate), **Country** (`USDOS/LSIB_SIMPLE/2017`), **State/Province** (`FAO/GAUL/2015/level1`), or **Basin (Level 4)** (`WWF/HydroSHEDS/v1/Basins/hybas_lev04`).
+2. **Reference Signature Extraction**: Extract the 2017 embedding vector at `10 m` scale at any clicked or specified reference point.
+3. **Cosine Similarity Mapping**: For each year from `2017` to `2024`, compute the pixel-wise dot product between that year's embedding mosaic and the 2017 reference vector (equivalent to cosine similarity since the embeddings are unit-normalized).
+4. **Area Quantification**: Threshold similarity (`> 0.90` by default) within the active region and sum pixel areas at `100 m` scale to estimate matching land-cover extent in **km²**.
+
+---
+
+## Repository Structure
+
+```text
+global-land-cover-change-explorer/
+├── gee/
+│   └── global_lulc_explorer.js     # Google Earth Engine Code Editor / App script (global + Draw Box)
+├── python/
+│   ├── global_lulc_analysis.py     # Python CLI for EE temporal analysis, CSV export & figures
+│   └── app.py                      # Interactive Streamlit + Folium split-map web app
+├── figures/
+│   └── lake_chad_explorer_app.jpg  # Example figure (Lake Chad split-panel explorer & charts)
+├── requirements.txt                # Python dependencies
+├── .gitattributes
+├── .gitignore
+├── LICENSE
+└── README.md
+```
+
+---
+
+## Quick Start
+
+### 1. Google Earth Engine (JavaScript Code Editor / GEE App — Works Globally)
+
+1. Open the [Google Earth Engine Code Editor](https://code.earthengine.google.com/).
+2. Copy the contents of [`gee/global_lulc_explorer.js`](gee/global_lulc_explorer.js) into the editor and click **Run** (starts on the Lake Chad example).
+3. Use the **Left Year** and **Right Year** dropdowns with the horizontal wipe slider to compare annual embedding composites (`A01`, `A16`, `A63`) anywhere on the globe.
+4. Click **Draw Box**, then click and drag a rectangle over any region in the world to set your custom analysis area (or click **Reset Box** to return to the Lake Chad example).
+5. Click anywhere on the left map to pick a reference land-cover point and update the **POI Consistency (vs 2017 Ref)** and **Land Cover Area (Similarity > 0.9)** charts.
+
+---
+
+### 2. Python Setup
+
+Install dependencies in a virtual environment:
+
+```bash
+python -m venv .venv
+# Linux / macOS:
+source .venv/bin/activate
+# Windows (PowerShell):
+.venv\Scripts\Activate.ps1
+
+pip install -r requirements.txt
+earthengine authenticate
+```
+
+#### Option A: Run CLI Analysis & Generate Figures
+
+Pass any global coordinates (`--lon`, `--lat`), or run with the Lake Chad example coordinates below:
+
+```bash
+python python/global_lulc_analysis.py --lon 14.15 --lat 13.52 --region-level "Basin (Level 4)" --render-maps
+```
+
+Optional flags:
+- `--lon`, `--lat`: Reference point coordinates anywhere globally (defaults to Lake Chad example `14.15, 13.52`)
+- `--region-level`: `Manual Drawing` (default), `Country`, `State/Province`, or `Basin (Level 4)`
+- `--start-year 2017 --end-year 2024`: Analysis window
+- `--threshold 0.9`: Cosine similarity threshold for area summation
+- `--project YOUR_GCP_PROJECT`: Google Cloud project ID for Earth Engine initialization
+- `--render-maps`: Also downloads and saves a side-by-side start vs. end embedding composite figure (`figures/lulc_comparison.png`)
+
+Outputs:
+- `outputs/lulc_embedding_timeseries.csv`
+- `figures/lulc_timeseries.png`
+- `figures/lulc_comparison.png` (when `--render-maps` is passed)
+
+#### Option B: Launch the Interactive Streamlit Explorer
+
+```bash
+streamlit run python/app.py
+```
+
+Provides a swipeable global split-map comparison (`folium.plugins.SideBySideLayers`), multi-scale **Region Level** selector, ROI boundary overlay, adjustable similarity threshold slider, and click-to-analyze charts starting from the Lake Chad example.
+
+---
+
+## Data Attribution
+
+- **Satellite Embeddings**: `GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL` (global coverage) via Google Earth Engine.
+- **Administrative & Basin Boundaries** (used in Python tools): `USDOS/LSIB_SIMPLE/2017`, `FAO/GAUL/2015/level1`, and `WWF/HydroSHEDS/v1/Basins/hybas_lev04`.
+- **Default Example Bounds**: Lake Chad basin polygon (`[13.0416, 12.4403]` to `[15.2609, 14.3946]`).
+
+## License
+
+This project is released under the [MIT License](LICENSE).
