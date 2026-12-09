@@ -41,7 +41,7 @@ var visParams = { min: -0.3, max: 0.3, bands: ['A01', 'A16', 'A63'] };
 
 // Define constants and active state.
 var startYear = 2017;
-var endYear = 2025;
+var endYear = 2024;
 var defaultWaterPoint = ee.Geometry.Point(14.15, 13.52);
 var currentGeometry = defaultGeometry;
 var currentPoint = defaultWaterPoint;
@@ -51,7 +51,7 @@ var isDrawing = false;
 var drawingTools = leftMap.drawingTools();
 drawingTools.setShown(false);
 drawingTools.setLinked(false);
-drawingTools.setDrawModes(['rectangle']);
+drawingTools.setDrawModes(['rectangle', 'polygon']);
 
 var clearDrawingLayers = function () {
   while (drawingTools.layers().length() > 0) {
@@ -60,14 +60,28 @@ var clearDrawingLayers = function () {
 };
 
 // Side panel holding box-drawing controls above the charts.
-var boxInfoLabel = ui.Label('Box: Lake Chad (Example)', { fontSize: '11px', color: '#333' });
+var boxInfoLabel = ui.Label('Box: Default Lake Chad', { fontSize: '11px', color: '#333' });
 var statusLabel = ui.Label(
-  'Pan anywhere, draw a box, and click a point to analyze.',
+  'Click map to pick reference land cover, or draw a region.',
   { fontSize: '11px', color: 'gray', margin: '4px 0 0 0' }
 );
 
+var readmePanel = ui.Panel([
+  ui.Label('How to Use:', { fontWeight: 'bold', fontSize: '12px', margin: '4px 0 2px 0' }),
+  ui.Label('• To plot a box, click "Draw Box" and drag on the left map.', { fontSize: '11px', margin: '0 0 2px 0' }),
+  ui.Label('• To plot a polygon, click "Draw Polygon", click vertices to shape, and double-click to complete.', { fontSize: '11px', margin: '0 0 2px 0' }),
+  ui.Label('• To set a reference point, click anywhere inside the map where you would like the similarity compared against.', { fontSize: '11px', margin: '0 0 2px 0' }),
+  ui.Label('• To change comparison years, change years on the left and right panels.', { fontSize: '11px', margin: '0 0 2px 0' }),
+  ui.Label('• Note: Background maps use 3 dimensions (A01, A16, A63) for RGB visualization, but analysis calculations use the full 64-dimensional embedding space.', { fontSize: '11px', color: '#555', margin: '2px 0 6px 0' })
+], ui.Panel.Layout.flow('vertical'), { padding: '4px', backgroundColor: '#f9f9f9', border: '1px solid #ddd' });
+
 var drawBoxButton = ui.Button({
   label: 'Draw Box',
+  style: { stretch: 'horizontal' }
+});
+
+var drawPolygonButton = ui.Button({
+  label: 'Draw Polygon',
   style: { stretch: 'horizontal' }
 });
 
@@ -78,8 +92,10 @@ var resetBoxButton = ui.Button({
 
 var controlPanel = ui.Panel(
   [
-    ui.Label('Global Land Cover Explorer', { fontWeight: 'bold', fontSize: '14px', margin: '0 0 4px 0' }),
-    ui.Panel([drawBoxButton, resetBoxButton], ui.Panel.Layout.flow('horizontal'), { stretch: 'horizontal' }),
+    ui.Label('Analysis Region (Polygon)', { fontWeight: 'bold', fontSize: '13px', margin: '0 0 4px 0' }),
+    readmePanel,
+    ui.Panel([drawBoxButton, drawPolygonButton], ui.Panel.Layout.flow('horizontal'), { stretch: 'horizontal' }),
+    ui.Panel([resetBoxButton], ui.Panel.Layout.flow('horizontal'), { stretch: 'horizontal' }),
     boxInfoLabel,
     statusLabel
   ],
@@ -105,7 +121,7 @@ var updateBoxLayer = function (box) {
 
 var updateBoxInfoLabel = function (box, isDefault) {
   if (isDefault) {
-    boxInfoLabel.setValue('Box: Lake Chad (Example)');
+    boxInfoLabel.setValue('Box: Default Lake Chad');
     return;
   }
   boxInfoLabel.setValue('Box: Custom (calculating area...)');
@@ -123,7 +139,8 @@ var stopDrawingMode = function () {
   drawingTools.setShape(null);
   isDrawing = false;
   drawBoxButton.setLabel('Draw Box');
-  statusLabel.setValue('Pan anywhere, draw a box, and click a point to analyze.');
+  drawPolygonButton.setLabel('Draw Polygon');
+  statusLabel.setValue('Click map to pick reference land cover, or draw a region.');
 };
 
 // Function to run analysis based on a selected reference point within currentGeometry.
@@ -161,16 +178,11 @@ var runAnalysis = function (point) {
     var classSimilarity = currentYearImg.multiply(refVectorImg).reduce(ee.Reducer.sum());
 
     // Similarity at the point itself (for the first chart).
-    var pointStats = classSimilarity.reduceRegion({
+    var pointVal = classSimilarity.reduceRegion({
       reducer: ee.Reducer.first(),
       geometry: point,
       scale: 10
-    });
-    var pointVal = ee.Algorithms.If(
-      pointStats.get('sum'),
-      pointStats.getNumber('sum'),
-      null
-    );
+    }).getNumber('sum');
 
     similaritySeries = similaritySeries.add(ee.Feature(null, {
       'year': year,
@@ -233,9 +245,24 @@ drawBoxButton.onClick(function () {
   }
   isDrawing = true;
   drawBoxButton.setLabel('Cancel Draw');
-  statusLabel.setValue('Click and drag on the left map to draw a box.');
+  drawPolygonButton.setLabel('Draw Polygon');
+  statusLabel.setValue('Click and drag on the left map to draw a rectangular box.');
   clearDrawingLayers();
   drawingTools.setShape('rectangle');
+  drawingTools.draw();
+});
+
+drawPolygonButton.onClick(function () {
+  if (isDrawing) {
+    stopDrawingMode();
+    return;
+  }
+  isDrawing = true;
+  drawPolygonButton.setLabel('Cancel Draw');
+  drawBoxButton.setLabel('Draw Box');
+  statusLabel.setValue('Click vertices on the left map to draw a polygon. Double-click to finish.');
+  clearDrawingLayers();
+  drawingTools.setShape('polygon');
   drawingTools.draw();
 });
 
@@ -277,7 +304,7 @@ leftMap.onClick(function (coords) {
 });
 
 // --- Year Selectors for Embeddings ---
-var years = ['2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024', '2025'];
+var years = ['2017', '2018', '2019', '2020', '2021', '2022', '2023', '2024'];
 
 var updateMapLayer = function (map, year) {
   var img = dataset.filterDate(year + '-01-01', (parseInt(year, 10) + 1) + '-01-01')
@@ -294,7 +321,7 @@ var leftSelect = ui.Select({
 
 var rightSelect = ui.Select({
   items: years,
-  value: '2025',
+  value: '2024',
   onChange: function (year) { updateMapLayer(rightMap, year); }
 });
 
@@ -303,9 +330,9 @@ rightMap.add(ui.Panel([ui.Label('Right Year:'), rightSelect], ui.Panel.Layout.fl
 
 // Initialize Map layers and initial Lake Chad analysis.
 updateMapLayer(leftMap, '2017');
-updateMapLayer(rightMap, '2025');
+updateMapLayer(rightMap, '2024');
 updateBoxLayer(currentGeometry);
-runAnalysis(currentPoint);
+runAnalysis(defaultWaterPoint);
 
 // Set view.
 leftMap.centerObject(defaultGeometry, 9);

@@ -1,19 +1,24 @@
 """Multi-Scale Global Land Cover Embedding Analysis (Python / Earth Engine API).
 
 Reproduces the Google Earth Engine multi-scale temporal land-cover similarity
-and area analysis (2017-2025) using Google DeepMind's AlphaEarth Foundations
+and area analysis (2017-2024) using Google DeepMind's AlphaEarth Foundations
 annual semantic embeddings (``GOOGLE/SATELLITE_EMBEDDING/V1/ANNUAL``).
-Supports multiple spatial boundary levels (Manual / Local Study Box, Country,
-State/Province, or HydroSHEDS Level-4 Basin), exports results to CSV, and
+Supports multiple spatial boundary levels (Manual / Local Study Box, a custom
+bounding box or polygon, Country, State/Province, or HydroSHEDS Level-4 Basin),
+mirroring the GEE app's Draw Box / Draw Polygon regions. Reference similarity is
+computed over the full 64-D embedding (the A01/A16/A63 RGB is display-only). Exports results to CSV, and
 generates publication-ready figures.
 
 Example:
     python python/global_lulc_analysis.py --lon 14.15 --lat 13.52 --region-level "Basin (Level 4)" --render-maps
+    python python/global_lulc_analysis.py --lon 14.15 --lat 13.52 --bbox 13.04 12.44 15.26 14.39
+    python python/global_lulc_analysis.py --lon 14.15 --lat 13.52 --polygon-file my_region.geojson
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 from io import BytesIO
 from pathlib import Path
 from typing import Iterable
@@ -108,6 +113,50 @@ def resolve_region_geometry(
     return resolved.geometry(), label
 
 
+def geometry_from_bbox(
+    min_lon: float, min_lat: float, max_lon: float, max_lat: float
+) -> dict:
+    """Returns a GeoJSON polygon dict for a bounding box (equivalent to Draw Box)."""
+    return {
+        "type": "Polygon",
+        "coordinates": [[
+            [min_lon, max_lat],
+            [min_lon, min_lat],
+            [max_lon, min_lat],
+            [max_lon, max_lat],
+            [min_lon, max_lat],
+        ]],
+    }
+
+
+def load_polygon_geojson(path: Path) -> dict:
+    """Loads a Polygon/MultiPolygon geometry from a GeoJSON file (equivalent to Draw Polygon)."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    if data.get("type") == "FeatureCollection":
+        data = data["features"][0]
+    if data.get("type") == "Feature":
+        data = data["geometry"]
+    if data.get("type") not in ("Polygon", "MultiPolygon"):
+        raise ValueError("GeoJSON must contain a Polygon or MultiPolygon geometry.")
+    return data
+
+
+def geojson_center(geojson: dict) -> tuple[float, float]:
+    """Returns the (lon, lat) center of a GeoJSON geometry's bounding box."""
+
+    def _flatten(coords):
+        if coords and isinstance(coords[0], (int, float)):
+            yield coords
+        else:
+            for c in coords:
+                yield from _flatten(c)
+
+    pts = list(_flatten(geojson["coordinates"]))
+    lons = [p[0] for p in pts]
+    lats = [p[1] for p in pts]
+    return (min(lons) + max(lons)) / 2, (min(lats) + max(lats)) / 2
+
+
 def get_annual_mosaic(
     dataset: ee.ImageCollection,
     year: int,
@@ -127,10 +176,11 @@ def run_temporal_analysis(
     lat: float,
     region_level: str = "Manual Drawing",
     start_year: int = 2017,
-    end_year: int = 2025,
+    end_year: int = 2024,
     similarity_threshold: float = 0.9,
     point_scale_m: int = 10,
     area_scale_m: int = 100,
+    custom_geojson: dict | None = None,
 ) -> tuple[pd.DataFrame, ee.Geometry, str]:
     """Computes annual cosine similarity and matching area (km^2) within an ROI.
 
@@ -144,14 +194,24 @@ def run_temporal_analysis(
         similarity_threshold: Cosine similarity threshold defining matching pixels.
         point_scale_m: Sampling scale (meters) at the reference point.
         area_scale_m: Reduction scale (meters) for ROI area summation.
+        custom_geojson: Optional user-drawn box/polygon (GeoJSON geometry dict).
+            When given it overrides ``region_level``.
 
     Returns:
         Tuple of ``(dataframe, current_roi_geometry, region_label)``.
     """
     point = ee.Geometry.Point([lon, lat])
-    current_roi, region_label = resolve_region_geometry(
-        point, region_level, lon=lon, lat=lat
-    )
+    if custom_geojson is not None:
+        current_roi = ee.Geometry(custom_geojson, None, False)
+        try:
+            km2 = current_roi.area(10).divide(1e6).getInfo()
+            region_label = f"Custom Region (~{round(km2):,} km\u00b2)"
+        except Exception:
+            region_label = "Custom Region"
+    else:
+        current_roi, region_label = resolve_region_geometry(
+            point, region_level, lon=lon, lat=lat
+        )
     analysis_bounds = current_roi.union(point, 1)
     dataset = ee.ImageCollection(DATASET_ID)
 
@@ -176,7 +236,7 @@ def run_temporal_analysis(
             .filterBounds(analysis_bounds)
             .mosaic()
         )
-        # Unit-length embeddings: dot product equals cosine similarity.
+        # Full 64-D dot product; unit-length embeddings, so this equals cosine similarity.
         class_similarity = current_img.multiply(ref_vector_img).reduce(
             ee.Reducer.sum()
         )
@@ -228,14 +288,18 @@ def plot_timeseries(
     lat: float,
     region_label: str,
     output_path: Path,
+    start_year: int | None = None,
+    threshold: float = 0.9,
 ) -> None:
     """Saves a two-panel figure mirroring the GEE Explorer charts."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
+    if start_year is None:
+        start_year = int(df["year"].min())
 
     fig, axes = plt.subplots(2, 1, figsize=(8, 7), sharex=True, dpi=200)
     fig.patch.set_facecolor("white")
 
-    # Panel 1: Class Consistency (Similarity)
+    # Panel 1: POI Consistency
     ax1 = axes[0]
     ax1.plot(
         df["year"],
@@ -246,15 +310,15 @@ def plot_timeseries(
         markersize=5,
         label="similarity",
     )
-    ax1.set_title("Class Consistency (Similarity)", fontsize=12, fontweight="bold")
-    ax1.set_ylabel("Similarity", fontsize=10)
+    ax1.set_title(f"POI Consistency (vs {start_year} Ref)", fontsize=12, fontweight="bold")
+    ax1.set_ylabel("Cosine Similarity", fontsize=10)
     ax1.set_ylim(0.7, 1.02)
     ax1.grid(True, linestyle="-", linewidth=0.5, alpha=0.4)
     ax1.legend(frameon=False, loc="upper right")
     ax1.spines["top"].set_visible(False)
     ax1.spines["right"].set_visible(False)
 
-    # Panel 2: Area in km^2 within Region
+    # Panel 2: Land Cover Area
     ax2 = axes[1]
     ax2.plot(
         df["year"],
@@ -265,7 +329,7 @@ def plot_timeseries(
         markersize=5,
         label="area_km2",
     )
-    ax2.set_title("Area in km\u00b2 within Region", fontsize=12, fontweight="bold")
+    ax2.set_title(f"Land Cover Area (Similarity > {threshold:g})", fontsize=12, fontweight="bold")
     ax2.set_xlabel("Year", fontsize=10)
     ax2.set_ylabel("Area km\u00b2", fontsize=10)
     ax2.set_xticks(df["year"])
@@ -346,8 +410,21 @@ def parse_args() -> argparse.Namespace:
         default="Manual Drawing",
         help="Spatial boundary level for area aggregation",
     )
+    region_group = parser.add_mutually_exclusive_group()
+    region_group.add_argument(
+        "--bbox",
+        type=float,
+        nargs=4,
+        metavar=("MIN_LON", "MIN_LAT", "MAX_LON", "MAX_LAT"),
+        help="Custom bounding box (equivalent to Draw Box in the GEE app); overrides --region-level",
+    )
+    region_group.add_argument(
+        "--polygon-file",
+        type=Path,
+        help="GeoJSON file with a custom polygon (equivalent to Draw Polygon); overrides --region-level",
+    )
     parser.add_argument("--start-year", type=int, default=2017, help="Reference start year")
-    parser.add_argument("--end-year", type=int, default=2025, help="Final analysis year")
+    parser.add_argument("--end-year", type=int, default=2024, help="Final analysis year")
     parser.add_argument(
         "--threshold",
         type=float,
@@ -384,6 +461,12 @@ def main() -> None:
     args = parse_args()
     initialize_ee(project=args.project)
 
+    custom_geojson = None
+    if args.bbox:
+        custom_geojson = geometry_from_bbox(*args.bbox)
+    elif args.polygon_file:
+        custom_geojson = load_polygon_geojson(args.polygon_file)
+
     print(
         f"Running {args.region_level} embedding analysis for ({args.lon}, {args.lat}) "
         f"from {args.start_year} to {args.end_year}..."
@@ -395,6 +478,7 @@ def main() -> None:
         start_year=args.start_year,
         end_year=args.end_year,
         similarity_threshold=args.threshold,
+        custom_geojson=custom_geojson,
     )
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -411,6 +495,8 @@ def main() -> None:
         lat=args.lat,
         region_label=region_label,
         output_path=ts_fig_path,
+        start_year=args.start_year,
+        threshold=args.threshold,
     )
     print(f"Saved time-series figure to: {ts_fig_path}")
 
